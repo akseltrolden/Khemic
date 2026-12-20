@@ -1,0 +1,1932 @@
+<html>
+  <body>
+    <canvas id="view" width=960 height=600></canvas>
+    <canvas id="stats" width=305 height=600></canvas>
+    <canvas id="status" width=1280 height= 100></canvas>
+    <canvas id="inventory" width=1280 height=150></canvas>
+    <canvas id="gamepad" width=200 height=150></canvas>
+    <canvas id="pscreen" width=1290 height=900></canvas>
+    <canvas id="combat" width=320 height=200 hidden=true></canvas>
+    <style>canvas {
+  position: fixed;
+  background: black;
+  border: 5px solid grey;
+}
+canvas[id=view] {
+  top: 10px;
+  left: 10px;
+  font-kerning: none;
+}
+canvas[id=stats] {
+  top: 10px;
+  left: 985px;
+}
+canvas[id=status] {
+  top: 625px;
+  left: 10px;
+}
+canvas[id=inventory] {
+  top: 740px;
+  left: 10px;
+}
+canvas[id=gamepad] {
+  top: 0px;
+  left: 0px;
+}
+canvas[id=pscreen] {
+  position: fixed;
+  top:0px;
+  left:0px;  
+  z-index:-1;
+}</style>
+    <script type="text/plain" id="rooms"></script>
+    <script type="text/plain" id="animations">
+    slime:
+    </script>
+  <form action="/upload" method="post" enctype="text/plain">
+    <label for="file-upload">Choose a file to upload:</label>
+    <input type="file" id="file-upload" name="file-upload" accept=".txt">
+    <pre id="fileContent"></pre>  
+  </form>
+    <script id="main">////////////////       //unicodes: Anatolian_Hieroglyphs,alchemical,geometric,Linear A 
+// Rogue-like //       //
+////////////////       // 
+
+////////////////MATHS/////////////////
+let TICK;
+let TURN_TICKS = 0;
+let FID=null; 
+
+function rndDoor(n){
+  return Math.ceil((Math.random()*n))
+}
+function rndStairs(n){
+  return Math.floor((Math.random()*n))
+}
+function rndRooms(n){
+  return Math.floor((Math.random()*n)).toString()
+}
+function frq(a,b){
+  let c = 0
+  for(let i = 0;i<a;i++){
+    c += rndDoor(b);
+  }
+  let d = Math.ceil(c / b)
+  return d
+}
+
+///////////////Local Storage///////////
+const directory = window.localStorage
+let saves = 'save1';
+const save = directory
+const load = directory.getItem(saves)
+const fileInput = document.getElementById('file-upload');
+const fileContentElement = document.getElementById('fileContent');
+let textFromFile = new String()
+const parsed = new Array()
+
+
+///////////////Canvas setup////////////
+const view = document.getElementById("view");
+const ctx = view.getContext("2d");
+const stats = document.getElementById("stats");
+const ctxs = stats.getContext("2d"); //ctxs -s for stats
+const status = document.getElementById("status");
+const ctxc = status.getContext("2d"); //ctxc -c for console
+const inventory = document.getElementById("inventory");
+const ctxi = inventory.getContext("2d");
+const gamepad = document.getElementById("gamepad");
+const ctxg = gamepad.getContext("2d");
+const pausemenu = document.getElementById('pscreen');
+const ctxp = pausemenu.getContext("2d");
+const cmbt = document.getElementById("combat");
+const cmbtctx = cmbt.getContext("2d");
+///////////////Global Params/////////////
+let gpmp = 0;//leave 0
+let gmpd = 0;//game pad is visible
+let graphs = 0;//0 for ascii, 1 for rect
+let paused = 0;//0 starts paused, 1 starts playing
+let RESOLUTION = 1; // pixel per square
+let PIXEL = [1, 1]; // pixel shape
+let FPS = .3;
+
+//////////////////Font configuration////////
+const fontMono = '14px Monospace';
+ctx.font = fontMono;
+ctx.textBaseline = 'top';
+const fontSerif = '12px Serif';
+ctxc.font = fontSerif;
+ctxc.textBaseline = 'top';
+const fontInv = '22px Monospace';
+ctxi.textBaseline = 'middle';
+ctxi.textAlign = 'center';
+
+let rndrooms = 1;//0 for structured, 1 for random
+let active_slot = 1;
+let chest_open = true;
+let turn_c = 0;
+const TURN_HIST = new Map();
+TURN_HIST.set(  0,'Underfined' );
+const COMBAT = new Map();
+
+//////////////////Materials////////////////
+const termi = '#00cc00';
+const statsi = '#cccccc';
+const invi = '#bbbbbb';
+const carbon = '#0f0f0f';
+const stone = '#2f333f';
+const floor = '#1f222f';
+const fog = '#bbbbff';
+const wood_dark = '#332211';
+const wood_light = '#dd6f1f';
+const flesh = '#ff8899';
+const blood ='#cc2211';
+const steel = '#5f535f';
+const iron = '#3f235f';
+const bronze = '#998844'
+const brass = '#aa9955'
+const silver = '#aaaaaa'
+
+///////////////////Structures an Items///////////////
+const Structural = {
+  chest: "☎",
+  coffin: "⚰",
+  door: "▮",
+  doorway: "▯",
+  fountain: "⛲︎",
+  space: " ",
+  stairs: "↯",
+  vault: "۩",
+  wall: "▦"
+};
+const Tool = {
+  alembic: "⚗",
+  bellows: "ܔ",
+  candle: "🕯︎",
+  compass: "⦡",
+  crucible: "🝦",
+  guitar: "𓄤",
+  harp: "𓏢",
+  lyre: "𔖉",
+  pen: "✒",
+  pickaxe: "⛏",
+  pick: "𐕠",
+  retort: "🝭",
+  scale: "⚖",
+  still: "🝠",
+  tong: "𔗃"
+};
+const Weapon = {
+  spear: "𓄢",
+  dart: "𐃇",
+  dirk: "⸸",
+  dagger: "🗡",
+  hammer: "𐀣",
+  mace: "ᛳ",
+  sicle: "𐠡",
+  staff: "𓊑",
+  axe: "𓌏",
+  scimitar: "𓌜",
+  falcheon: "𓌪"
+};
+const Resource = {
+  alicorn: "▻",
+  horn: "𐦜",
+  alkhehest: "☧",
+  seed: "𐠅",
+  brick: "🝙",
+  corpse: "⛬",
+  skull: "ௐ",
+  tongue: "𖬼",
+  nose: "𐕕",
+  teeth: "𓂎",
+  ear: "𓄔",
+  web: "🕸",
+  eye: "👁"
+};
+const Effect = {
+  fog: "☁",
+  mist: "⛆",
+  blast: "⋇"
+};
+const Book = {
+  1: "🕮",
+  2: "𐂨",
+  3: "📚︎"
+};
+const Lock = {
+  1: "⚿",
+  2: "ꉩ",
+  3: "🔒︎",
+  4: "🔓︎"
+};
+const Key = {
+  1: "⚷",
+  2: "𔓈",
+  3: "🗝"
+};
+const Vessel = {
+  vase: "⚱",
+  cup: "𒿍",
+  basket: "𐚱"
+};
+const Coin = {
+  1: "⍟",
+  2: "𝋠",
+  3: "𞅏",
+  4: "ꂮ"
+};
+const Ring = {
+  1: "𓋪",
+  2: "Ⰻ",
+  3: "𑗏",
+  4: "𛱜"
+};
+const Food = {
+  meal: "♨",
+  roll: "𔓒",
+  biscuit: "𔓐",
+  parsnip: "𓇜",
+  carrot: "𓇟"
+};
+const Clothing = {
+  bra: "𔘐",
+  bracelet: "ඏ",
+  dress: "𔘯",
+  glasses: "ᰄ",
+  headband: "𐱇",
+  necklace: "౪",
+  prayer: "📿︎",
+  tunic: "𔘑"
+};
+const Bug = {
+  1: "𐀔",
+  2: "𐁉",
+  3: "𐁙",
+  4: "ބ",
+  5: "ୡ",
+  6: "ଫ",
+  7: "ൠ",
+  8: "𐲡",
+  9: "🕷",
+  10: "𓆣",
+  11: "𓆤",
+  12: "𓆦",
+  13: "𓆧",
+  14: "𓆨"
+};
+const Station = {
+  table: "𔕊",
+  crafting: "𔕋",
+  khemic: "𔕍",
+  magic: "𔕌",
+  mech: "𔕎",
+  cauldron: "𐚫",
+  octogram: "۞"
+};
+const Seat = {
+  sofa: "𔕓",
+  chair: "𔕏",
+  seat: "𖭾"
+};
+const Mech = {
+  armature: "ͳ",
+  axle: "𔔚",
+  balance: "𔕳",
+  battery: "𐜵",
+  bladder: "ჹ",
+  coil: "𔕧",
+  control: "𔒳",
+  core: "𔐊",
+  element: "⅏",
+  engine: "𔖁",
+  fence: "ỻ",
+  frame: "𔔥",
+  funnel: "𔕕",
+  grate: "𔗠",
+  logic: "𔔭",
+  plug: "𐪑",
+  pump: "𓏈",
+  rail: "Ħ",
+  rivet: "𐘺",
+  screw: "𔘥",
+  sensor: "ꌋ",
+  spring: "Ҩ",
+  timer: "🝮",
+  trigger: "𔐚",
+  valve: "𔐼",
+  wheel: "𔕈"
+};
+const Lever = {
+  1: "ᓀ",
+  2: "ᓂ"
+};
+const Shield = {
+  1: "⛨",
+  2: "⛊",
+  3: "◍",
+  4: "𐂡"
+};
+const Gem = {
+  1: "⊛",
+  2: "◈",
+  3: "⛋",
+  4: "❂",
+  5: "𔓕",
+  6: "𔑘",
+  7: "۝"
+};
+const Fruit = {
+  1: "∂",
+  2: "𔓑",
+  3: "Ⰿ",
+  4: "Ⰳ",
+  5: "𐂴",
+  6: "𞋇",
+  7: "ꂔ",
+  8: "Ѽ",
+  9: "Ѿ",
+  10: "ద",
+  11: "ర",
+  12: "ඊ",
+  13: "ᰓ",
+  14: "ბ",
+  15: "𐪔",
+  16: "🌶",
+  17: "𓇛"
+};
+const Herb = {
+  1: "☘",
+  2: "☙",
+  3: "⚘",
+  4: "✾",
+  5: "✿",
+  6: "❀",
+  7: "❁",
+  8: "❦",
+  9: "❧",
+  10: "𔓘",
+  11: "𔒷",
+  12: "𔒵",
+  13: "𔒴",
+  14: "𔒲",
+  15: "𔒱",
+  16: "𔒰",
+  17: "𔒮",
+  18: "𔐿",
+  19: "𔑀",
+  20: "𐀶",
+  21: "ৡ",
+  22: "ଞ",
+  23: "෴",
+  24: "𖩧",
+  25: "𐡷",
+  26: "𐡸",
+  27: "𐌒",
+  28: "𐫱",
+  29: "𑁍",
+  30: "𓆸",
+  31: "𓆹",
+  32: "𓇅",
+  33: "𓇋",
+  34: "𓇓",
+  35: "𓇕",
+  36: "𓇗",
+  37: "𓇣"
+};
+const Mineral = {
+  cinnabar: "🜓",
+  salt: "🜔",
+  nitre: "🜕",
+  vitriol: "🜖",
+  halite: "🜘",
+  cuprite: "🜣",
+  nantokite: "🜢",
+  marcasite: "🜸",
+  realgar: "🜻",
+  orpiment: "🜽",
+  bismite: "🜾",
+  amber: "🝏",
+  lodestone: "🝓"
+};
+const Elements = {
+  air: "🜁",
+  fire: "🜂",
+  water: "🜄",
+  earth: "🜃",
+  carbon: "🜏",
+  sulphur: "🜍",
+  mercury: "☿",
+  lead: "♄",
+  bismuth: "♆",
+  tin: "♃",
+  cobalt: "🜶",
+  iron: "♂",
+  gold: "🜚",
+  silver: "🜛",
+  copper: "♀",
+  antimony: "♁",
+  arsenic: "🜺",
+  zinc: "🝍"
+};
+const Compound = {
+  acid: "🜊",
+  alkali: "🜷",
+  salmiac: "🜹",
+  aguafortis: "🜅",
+  aguaregia: "🜆",
+  aguavitae: "🜉",
+  vinegar: "🜋",
+  tartar: "🝀",
+  lime: "🝁",
+  borax: "🝃",
+  oxide: "🜨",
+  alum: "🝅",
+  oil: "🝆",
+  gum: "🝉",
+  wax: "🝊",
+  ashes: "🝗",
+  potash: "🝘",
+  sublimedcopper: "🜢",
+  benzene: "⏣",
+  aurochloric: "🜇"
+};
+const Potion = {
+  1: "𐜧",
+  2: "𐜨",
+  3: "𐜩",
+  4: "𐜪",
+  5: "𐜫",
+  6: "𐜬",
+  7: "𐜭",
+  8: "𐜮",
+  9: "𐜯",
+  10: "𐜰",
+  11: "𐜱",
+  12: "𐜲",
+  13: "𐜳",
+  14: "𐜴",
+  15: "𓇝"
+};
+const Dice = {
+  1: "⚀",
+  2: "⚁",
+  3: "⚂",
+  4: "⚃",
+  5: "⚄",
+  6: "⚅"
+};
+const Chess = {
+  board: "▩",
+  king_black: "♔",
+  queen_black: "♕",
+  rook_black: "♖",
+  bishop_black: "♗",
+  knight_black: "♘",
+  pawn_black: "♙",
+  king_white: "♚",
+  queen_white: "♛",
+  rook_white: "♜",
+  bishop_white: "♝",
+  knight_white: "♞",
+  pawn_white: "♟"
+};
+const Tarot = {
+  card_back: "🂠",
+  ace_blade: "🂡",
+  two_blade: "🂢",
+  three_blade: "🂣",
+  four_blade: "🂤",
+  five_blade: "🂥",
+  six_blade: "🂦",
+  seven_blade: "🂧",
+  eight_blade: "🂨",
+  nine_blade: "🂩",
+  ten_blade: "🂪",
+  jack_blade: "🂫",
+  knight_blade: "🂬",
+  queen_blade: "🂭",
+  king_blade: "🂮",
+  ace_vessel: "🂱",
+  two_vessel: "🂲",
+  three_vessel: "🂳",
+  four_vessel: "🂴",
+  five_vessel: "🂵",
+  six_vessel: "🂶",
+  seven_vessel: "🂷",
+  eight_vessel: "🂸",
+  nine_vessel: "🂹",
+  ten_vessel: "🂺",
+  jack_vessel: "🂻",
+  knight_vessel: "🂼",
+  queen_vessel: "🂽",
+  king_vessel: "🂾",
+  joker_red: "🂿",
+  ace_coin: "🃁",
+  two_coin: "🃂",
+  three_coin: "🃃",
+  four_coin: "🃄",
+  five_coin: "🃅",
+  six_coin: "🃆",
+  seven_coin: "🃇",
+  eight_coin: "🃈",
+  nine_coin: "🃉",
+  ten_coin: "🃊",
+  jack_coin: "🃋",
+  knight_coin: "🃌",
+  queen_coin: "🃍",
+  king_coin: "🃎",
+  ace_wand: "🃑",
+  two_wand: "🃒",
+  three_wand: "🃓",
+  four_wand: "🃔",
+  five_wand: "🃕",
+  six_wand: "🃖",
+  seven_wand: "🃗",
+  eight_wand: "🃘",
+  nine_wand: "🃙",
+  ten_wand: "🃚",
+  jack_wand: "🃛",
+  knight_wand: "🃜",
+  queen_wand: "🃝",
+  king_wand: "🃞",
+  joker_white: "🃟",
+  fool: "🃠",
+  magician: "🃡",
+  highpriestess: "🃢",
+  empress: "🃣",
+  emperor: "🃤",
+  heirophant: "🃥",
+  lovers: "🃦",
+  chariot: "🃧",
+  strength: "🃨",
+  hermit: "🃩",
+  fortunewheel: "🃪",
+  justice: "🃫",
+  hangedman: "🃬",
+  death: "🃭",
+  temperance: "🃮",
+  devil: "🃯",
+  tower: "🃰",
+  star: "🃱",
+  moon: "🃲",
+  sun: "🃳",
+  judgement: "🃴",
+  world: "🃵"
+};
+const Skin = {
+  human: "☺",ogre:"☹",skeleton:"☠",ooze:"𓃇",jelly:"ଳ",ghost:"𔓎",sprite:"𔓗",watcher:"ꇪ",crawler:"⍾",mungus:"ꇺ",grue:"𑐃",wug:"ถ",imp:"ቾ",spood:"𐪎"
+}
+const Animal = {
+  beast: "𓃩",
+  ox: "𓃒",
+  cow: "𓃔",
+  horse: "𓃗",
+  ass: "𓃘",
+  doe: "𓃙",
+  oryx: "𓃞",
+  pig: "𓃟",
+  cat: "𓃠",
+  dog: "𓃡",
+  fox: "𓃥",
+  lion: "𓃬",
+  cougar: "𓃮",
+  elephant: "𓃰",
+  giraffe: "𓃱",
+  antelope: "𓃲",
+  unicorn: "𓃴",
+  ibex: "𓃵",
+  goat: "𓃶",
+  baboon: "𓃷",
+  monkey: "𓃸",
+  hare: "𓃹",
+  eagle: "𓄿",
+  falcoln: "𓅃",
+  vulture: "𓅐",
+  kite: "𓅘",
+  owl: "𓅓",
+  hoopoe: "𓅙",
+  lapwing: "𓅚",
+  chipmunk: "🐿",
+  canary: "🐦︎",
+  fish: "🐟︎",
+  dove: "🕊",
+  lizard: "𓆈",
+  turtle: "𓆉",
+  croc: "𓆌",
+  frog: "𓆏",
+  snek: "𓆙",
+  cobra: "𓆚",
+  fish1: "𓆛",
+  fish2: "𓆜",
+  fish3: "𓆝",
+  fish4: "𓆞",
+  fish5: "𓆟",
+  fish6: "𓆡"
+};
+const Vehicle = {
+  truck: "⛟",
+  boat: "⛴",
+  sailboat: "⛵︎",
+  utility: "🛱",
+  bike: "🚲︎",
+  probe: "🛰",
+  bus: "🚍︎",
+  motorbike: "🏍",
+  auto: "🚘︎",
+  cart: "𓌝"
+};
+const Room = {
+  33:[3,3],
+  35:[3,5],
+  37:[3,7],
+  39:[3,9],
+  53:[5,3],
+  55:[5,5],
+  57:[5,7],
+  59:[5,9],
+  73:[7,3],
+  75:[7,5],
+  77:[7,7],
+  79:[7,9],
+  93:[9,3],
+  95:[9,5],
+  97:[9,7],
+  99:[9,9],
+  113:[11,3],
+  115:[11,5],
+  117:[11,7],
+  119:[11,9],
+  253:[25,3],
+  255:[25,5],
+  257:[25,7],
+  259:[25,9],
+  311:[3,11],
+  325:[3,25],
+  511:[5,11],
+  525:[5,25],
+  1111:[11,11],
+  2511:[25,11],
+  2525:[25,25]
+}
+class Struct {
+  constructor(char,x,y,mat,hp,inv){
+    this.char=char;
+    this.x=x;
+    this.y=y;
+    this.mat=mat;//material
+    this.hp=hp;//hit points
+    this.inv=inv;//inventory    
+  }
+  destroy(){
+    if(this.hp <= 0){map[this.y][this.x] = Space;}
+  }
+}
+class Item {
+  constructor(char,x,y,mat,hp,slot,prop){
+    this.char=char;
+    this.slot=slot;//where it equips to
+    this.x=x;
+    this.y=y;
+    this.mat=mat;//material
+    this.hp=hp;//hit points
+    this.prop=prop;//extra properties    
+  }
+  destroy(){
+    if(this.hp <= 0){}
+  }
+}
+
+/////////////////Entities////////////////////
+
+//parts and species//
+const Body = {
+  head: "head",
+  neck: "neck",
+  chest: "chest",
+  torso: "torso",
+  arms: "arms",
+  legs: "legs",
+  feet: "feet",
+  hand_left: "hand_left",
+  hand_right: "hand_right",
+  finger_ring: "finger_ring",
+  finger_power: "finger_power"
+};
+const Human = [
+  "☺",
+  Body["head"],
+  Body["neck"],
+  Body["chest"],
+  Body["torso"],
+  Body["arms"],
+  Body["legs"],
+  Body["feet"],
+  Body["hand_left"],
+  Body["hand_right"],
+  Body["finger_ring"],
+  Body["finger_power"]
+];
+const Ogre = [
+  "☹",
+  Body["head"],
+  Body["neck"],
+  Body["chest"],
+  Body["torso"],
+  Body["arms"],
+  Body["legs"],
+  Body["feet"],
+  Body["hand_left"],
+  Body["hand_right"]
+];
+const Skeleton = [
+  "☠",
+  Body["head"],
+  Body["neck"],
+  Body["chest"],
+  Body["torso"],
+  Body["arms"],
+  Body["legs"],
+  Body["feet"],
+  Body["hand_left"],
+  Body["hand_right"]
+];
+const Ooze = ["𓃇", Body["torso"], Body["feet"]];
+const Jelly = ["ଳ", Body["head"], Body["feet"]];
+const Ghost = ["𔓎", Body["finger_power"]];
+const Sprite = ["𔓗", Body["head"]];
+const Watcher = ["ꇪ", Body["head"]];
+const Crawler = ["⍾", Body["head"], Body["feet"]];
+const Mungus = ["ꇺ", Body["head"], Body["torso"], Body["feet"]];
+const Grue = [
+  "𑐃",
+  Body["head"],
+  Body["chest"],
+  Body["torso"],
+  Body["arms"],
+  Body["legs"],
+  Body["feet"]
+];
+const Wug = [
+  "ถ",
+  Body["head"],
+  Body["torso"],
+  Body["feet"]
+];
+const Imp = [
+  "ቾ",
+  Body["head"],
+  Body["neck"],
+  Body["chest"],
+  Body["torso"],
+  Body["arms"],
+  Body["legs"],
+  Body["feet"],
+  Body["hand_left"],
+  Body["hand_right"]
+];
+const Spood = [
+  "𐪎",
+  Body["head"],
+  Body["torso"],
+  Body["legs"],
+  Body["legs"],
+  Body["legs"],
+  Body["legs"],
+  Body["finger_power"],
+  Body["finger_power"]
+];
+
+//language//
+const anglish = new Map([
+  [1,['t','s','c','m','f','p','th','he','re','ti','se','co','de','to','ra','sa','ro','d','n','r','l','w']],
+  [2,['a','i','o','e','u']],
+  [3,['s','d','t','n','y','r','l','f','k','m','p','w','ng']]
+])
+const orcish = new Map([
+  [1,['gr','kr','g','m','j','r','v','b','n','g','p','l']],
+  [2,['u','o','w','a','e','i','y']],
+  [3,['ng','k','t','d','b','f','r','l','ch']]
+])
+const elvish = new Map([
+  [1,['d','n','rh','g','l','s','f','m','b','t','c','h','th','ll','ch','p','ff','ng','yn','ar','wyd','wyn']],
+  [2,['a','y','e','i','o','w','u','â','ô']],
+  [3,['n','r','d','g','l','s','f','m','b','t','h','th','p','ng','k','wyn']]
+])
+const glub = new Map([
+  [1,['g','bl','gl','b','ng','pl']],
+  [2,['o','u','w','a','e','i']],
+  [3,['p','g','b','ng','lb','lp','lg','nk']]
+])
+function name(race){
+  let hs = 3;
+  let os = 2;
+  let ss = 4;
+  let word = '';
+  switch(race){
+    case Ooze:
+      switch(frq(os,os)){
+        case 1:
+          word += glub.get(1).at(frq(rndDoor(glub.get(1).length)-1,glub.get(1).length)) + glub.get(2).at(frq(rndDoor(glub.get(2).length)-1,glub.get(2).length)) + glub.get(3).at(frq(rndDoor(glub.get(3).length)-1,glub.get(3).length));
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 2:
+          word += glub.get(1).at(frq(rndDoor(glub.get(1).length)-1,glub.get(1).length)) + glub.get(2).at(frq(rndDoor(glub.get(2).length)-1,glub.get(2).length)) + glub.get(1).at(frq(rndDoor(glub.get(1).length)-1,glub.get(1).length)) + glub.get(2).at(frq(rndDoor(glub.get(2).length)-1,glub.get(2).length)) + glub.get(3).at(frq(rndDoor(glub.get(3).length)-1,glub.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+      }
+      break;
+    case Ogre:
+      switch(frq(os,os)){
+        case 1:
+          word += orcish.get(1).at(frq(rndDoor(orcish.get(1).length)-1,orcish.get(1).length)) + orcish.get(2).at(frq(rndDoor(orcish.get(2).length)-1,orcish.get(2).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 2:
+          word += orcish.get(1).at(frq(rndDoor(orcish.get(1).length)-1,orcish.get(1).length)) + orcish.get(2).at(frq(rndDoor(orcish.get(2).length)-1,orcish.get(2).length)) + orcish.get(3).at(frq(rndDoor(orcish.get(3).length)-1,orcish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+      }
+      break;
+    case Human:
+      switch(frq(hs,hs)){
+        case 1:
+          word += anglish.get(1).at(frq(rndDoor(anglish.get(1).length)-1,anglish.get(1).length)) + anglish.get(2).at(frq(rndDoor(anglish.get(2).length)-1,anglish.get(2).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 2:
+          word += anglish.get(1).at(frq(rndDoor(anglish.get(1).length)-1,anglish.get(1).length)) + anglish.get(2).at(frq(rndDoor(anglish.get(2).length)-1,anglish.get(2).length)) + anglish.get(3).at(frq(rndDoor(anglish.get(3).length)-1,anglish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 3:
+          word += anglish.get(1).at(frq(rndDoor(anglish.get(1).length)-1,anglish.get(1).length)) + anglish.get(2).at(frq(rndDoor(anglish.get(2).length)-1,anglish.get(2).length)) + anglish.get(1).at(frq(rndDoor(anglish.get(1).length)-1,anglish.get(1).length)) + anglish.get(2).at(frq(rndDoor(anglish.get(2).length)-1,anglish.get(2).length)) + anglish.get(3).at(frq(rndDoor(anglish.get(3).length)-1,anglish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+      }
+      break;
+          case Skeleton:
+      switch(frq(ss,ss)){
+        case 1:
+          word += elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 2:
+          word += elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(3).at(frq(rndDoor(elvish.get(3).length)-1,elvish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 3:
+          word += elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(3).at(frq(rndDoor(elvish.get(3).length)-1,elvish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+        case 4:
+          word += elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(1).at(frq(rndDoor(elvish.get(1).length)-1,elvish.get(1).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(3).at(frq(rndDoor(elvish.get(3).length)-1,elvish.get(3).length)) + elvish.get(2).at(frq(rndDoor(elvish.get(2).length)-1,elvish.get(2).length)) + elvish.get(3).at(frq(rndDoor(elvish.get(3).length)-1,elvish.get(3).length))
+          word = word.replace(word[0], word[0].toUpperCase())
+          return word;
+          break;
+      }
+      break;
+  }
+}
+
+// Entity system
+class Entity {
+  constructor(race,x,y,mat,hp,name,equip,inv){
+    this.race=race;
+    this.name=name;
+    this.x=x;
+    this.y=y;
+    this.mat=mat;//material
+    this.hp=hp;//hit points
+    this.equip=equip;//equipment
+    this.inv=inv;//inventory
+  }
+  add(i){
+    if(this.inv.size < 10){this.inv.set(this.inv.size+1,i)}
+  }
+  destroy(i){
+    this.inv.delete(i)
+    inv();
+  }
+  equips(i,j){
+    //let s = this.inv.keys()
+    //console.log(this.inv.get(j).char +'to equip to '+i)
+    if(this.inv.has(j)){
+      //console.log('inventory has '+this.inv.get(j).char)
+      this.equip.set(i,this.inv.get(j))
+
+      console.log(this.inv.get(j).char + ' equiped to ' + i)
+      inv()
+      }
+    //console.log('to destroy '+this.inv.get(j).char)
+    this.destroy(j)
+    inv()
+  }
+}
+const entities = new Set();
+function addEntity(entity) {
+  entities.add(entity);
+}
+
+
+///////////////////Player init//////////////////
+const player = new Entity(Human,160,100,flesh,100,name(Human),new Map(),new Map())
+
+//Starting Gear//
+
+const unknown = new Item(Structural["space"],0,0,fog,1,Body['head'],new Set());
+const bronze_pick = new Item(Tool['pickaxe'],25,35,bronze,20,Body['hand_left'],new Set());
+const silver_dagger = new Item(Weapon['dagger'],72, 35,silver,100,Body['hand_right'],new Set(['silver']));
+player.add(bronze_pick)
+player.add(silver_dagger)
+entities.add(player);
+///////////////////room 1 entities///////////
+const Dummy = new Entity(Human,160,100,flesh,100,'Dummy')
+for(i of COMBAT.keys()){console.log(i);COMBAT.delete(i);console.log(i)}
+COMBAT.set(Dummy,Dummy)
+const slime = new Entity(Ooze,156,98,termi,5,name(Ooze),'','')
+entities.add(slime);
+// Tile metrics (derived from your original x/y)
+const TILE_W = 11;
+const TILE_H = 11;
+
+// World size and rooms
+const WORLD_W = 320;
+const WORLD_H = 200;
+const LEVEL_S = 256;//level size
+const LEVEL_A = 100;//level amount
+// Viewport (camera) in world-space tiles
+const viewport = {
+  x: 0,
+  y: 0,
+  w: Math.floor(view.width / TILE_W),
+  h: Math.floor(view.height / TILE_H)
+};
+
+// World map data
+const Left = 'left'
+const Right = 'right'
+const Up = 'up'
+const Down = 'down'
+const No = 'no'
+let LEVEL = 0;
+//rooms
+//map
+const map = Array.from({ length: WORLD_H }, () =>
+            Array.from({ length: WORLD_W }, () => Effect['fog'])
+            );
+
+// Simple border generation
+function init_map(){
+  for (let x=0; x < WORLD_W; x++){
+    for (let y = 0; y < WORLD_H; y++){
+      map[y][x] = Effect['fog']
+    }
+  }
+  
+  for (let x = 0; x < WORLD_W; x++) {
+    map[0][x] = Structural['wall'];
+    map[WORLD_H - 1][x] = Structural['wall'];
+  }
+  for (let y = 0; y < WORLD_H; y++) {
+    map[y][0] = Structural['wall'];
+    map[y][WORLD_W - 1] = Structural['wall'];
+  }
+}
+// Level handeling
+function tryRoom(d){
+  switch(d){
+    case Up:
+      break;
+    case Left:
+      break;
+    case Right:
+      break;
+    case Down:
+      break;
+  }
+}
+function level(l){
+  LEVEL += l
+  stat()
+  init_map()
+  render()
+}
+//Stairs adder
+function stairs(x,y,sx,sy){
+  const ly = rndStairs(sy-4)
+  const lx = rndStairs(sx-4)
+  map[y+ly][x+lx] = Structural['stairs']
+}
+// Room adder
+function addRoom(room, x, y, sx, sy, d, dr) {//room number, leftmost,rightmost,size x, size y, direction travelled, number of doors
+  if (rndrooms === 1){
+    for (let ry = 1; ry < sy -1; ry++) {
+      for (let rx = 1; rx < sx-1; rx++) {
+        map[(y - Math.floor(sy/2)) + ry][(x - Math.floor(sx/2))+ rx] = Structural.space;
+      }
+    }
+    for (let ry = 0; ry < sy; ry++){
+      map[(y - Math.floor(sy/2)) + ry][x - Math.floor(sx/2)] = Structural.wall;
+      map[(y - Math.floor(sy/2)) + ry][x + Math.floor(sx/2)] = Structural.wall;    
+    } 
+    for (let rx = 0; rx < sx; rx++){
+      map[(y - Math.floor(sy/2))][x - Math.floor(sx/2) + rx] = Structural.wall;
+      map[(y + Math.floor(sy/2))][x - Math.floor(sx/2) + rx] = Structural.wall;    
+    }
+    if(dr === 0){
+      terminal('0',termi)
+      if(d === Up){
+        stairs(x-2,y-2,sx,sy)   
+      }
+      if(d === Down){
+        stairs(x-2,y-2,sx,sy)   
+      }
+      if(d === Right){
+        stairs(x-2,y-2,sx,sy)   
+      }
+      if(d === Left){
+        stairs(x-2,y-2,sx,sy)   
+      }
+    }
+    if (dr === 1){
+      terminal('1',termi) 
+      if (d === Up){map[(y + Math.floor(sy/2)) - sy + 1][x] = Structural['door'];}; 
+      if (d === Down){map[(y + Math.floor(sy/2))][x] = Structural['door']};
+      if (d === Right){map[y][(x - Math.floor(sx/2)) + sx - 1] = Structural['door']};
+      if (d === Left){map[y][(x + Math.floor(sx/2)) - sx + 1] = Structural['door']};
+    }
+    if (dr === 2){
+      terminal('2',termi)
+      if (d === Up){map[(y + Math.floor(sy/2)) - sy + 1][x] = Structural['door'];}; 
+      if (d === Down){map[(y + Math.floor(sy/2))][x] = Structural['door']};
+      if (d === Right){map[y][(x - Math.floor(sx/2)) + sx - 1] = Structural['door']};
+      if (d === Left){map[y][(x + Math.floor(sx/2)) - sx + 1] = Structural['door']};
+    }
+  }
+}
+// Door handling
+function door(x,y) {
+  const d = rndDoor(3);
+  const nx = player.x + x;
+  const ny = player.y + y;
+  let dir;
+  let dn = 1;
+  if (x === -1){
+    dir = Left;
+    if(map[ny][nx-12] !== Effect['fog'] && map[ny+6][nx] !== Effect['fog'] && map[ny-6][nx] !== Effect['fog']){
+      dn = 0
+      }
+    
+      if(map[ny][nx-12] !== Effect['fog'] && map[ny+6][nx] === Effect['fog'] && map[ny-6][nx] === Effect['fog']){
+          dn = 2
+      }
+    }
+  if (x === 1){
+      dir = Right;
+      if(map[ny][nx+12] !== Effect['fog'] && map[ny+6][nx] !== Effect['fog'] && map[ny-6][nx] !== Effect['fog']){
+        dn = 0
+      }
+if(map[ny][nx+12] !== Effect['fog'] && map[ny+6][nx] === Effect['fog'] && map[ny-6][nx] === Effect['fog']){
+        dn = 2
+      }
+    }
+  if (y === -1){
+      dir = Up;
+      if(map[ny-12][nx] !== Effect['fog'] && map[ny][nx+6] !== Effect['fog'] && map[ny][nx-6] !== Effect['fog']){
+        dn = 0
+      }
+      if(map[ny-12][nx] !== Effect['fog'] && map[ny][nx+6] === Effect['fog'] && map[ny][nx-6] === Effect['fog']){
+        dn = 2
+      }
+    } 
+  if (y === 1){
+      dir = Down;
+      if(map[ny+12][nx] !== Effect['fog'] && map[ny][nx+6] !== Effect['fog'] && map[ny][nx-6] !== Effect['fog']){
+        dn = 0
+      }
+      if(map[ny+12][nx] !== Effect['fog'] && map[ny][nx+6] === Effect['fog'] && map[ny][nx-6] === Effect['fog']){
+        dn = 2
+      }
+    } 
+  if(dn !== 2 && nx < (16) || nx > WORLD_W - 16 || ny < (16) || ny > WORLD_H - 16){
+    dn = 0
+  }
+  if(dn === 2){
+    if(dir === Left){
+      switch(rndDoor(2)){
+        case 1:
+          addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+          break;
+        case 2:
+          addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+          break;
+      }
+    }
+    if(dir === Right){
+      switch(rndDoor(2)){
+             case 1:
+               addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+          break;
+          case 2:
+             addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+          break;
+      }
+    }
+    if(dir === Down){
+      switch(rndDoor(2)){
+        case 1:
+          addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+          break;
+          case 1:
+          addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+          break;
+      }
+    }
+    if(dir === Up){
+      switch(rndDoor(2)){
+        case 1:
+          addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+          break;
+          case 2:
+          addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+          break;
+      }
+    }
+  }
+  if(dn === 1){
+    if(dir === Left){
+    switch(rndDoor(3)){
+    case 1: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Left,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+        break;
+      }
+    }
+    if(dir === Right){
+    switch(rndDoor(3)){
+    case 1: 
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+        break;
+    case 2: 
+        let rndRoom = rndStairs(11);
+
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Right,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+        break;
+      }
+    }
+    if(dir === Down){
+    switch(rndDoor(3)){
+    case 1: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Down,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+        break;
+      }
+    }
+    if(dir === Up){
+    switch(rndDoor(3)){
+    case 1: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Up,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+        break;
+      }
+    }
+  }
+  if(dn === 0){
+    if(dir === Left){
+    switch(d){
+    case 1: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Left,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x - (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+        break;
+      }
+    }
+    if(dir === Right){
+    switch(d){
+    case 1: 
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Down,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Right,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x + (Math.floor(RM01_W/2)+1), player.y, RM01_W,RM01_H,Up,dn);
+        break;
+      }
+    }
+    if(dir === Down){
+    switch(d){
+    case 1: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Down,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x, player.y + (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+        break;
+      }
+    }
+    if(dir === Up){
+    switch(d){
+    case 1: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Left,dn);
+        break;
+    case 2: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Up,dn);
+        break;
+    case 3: 
+        addRoom(tryRoom(dir), player.x, player.y - (Math.floor(RM01_H/2)+1), RM01_W,RM01_H,Right,dn);
+        break;
+      }
+    }    
+  }
+  map[ny][nx] = Structural['doorway'];
+}
+// Spawn
+function spawn(m,x,y){
+  ctxc.clearRect(0,0,status.width,status.length);
+  ctxc.fillStyle = blood;
+  terminal('Spawned: '+ m,blood)
+  addEntity(m,x,y);
+  console.log(m)
+  render()
+}
+// SpawnMonster
+function spawnMonster(n,rx,ry){
+  const rc = rndStairs(1000);
+  switch(n){
+    case 0:
+      ctxc.clearRect(0,0,status.width,status.height);
+      terminal("You hear a noise!",blood);
+      break;
+    case 1:
+      if(rc < 500){addEntity(new Entity(Ogre,rx,ry,termi,10,name(Ogre),new Map(),new Set()))};
+      if(rc > 500){addEntity(Skeleton,rx,ry)}
+      break;
+    case 2:
+      if(rc < 500){addEntity(Ogre,rx,ry)};
+      if(rc < 500){addEntity(Skeleton,rx,ry)}
+      if(rc > 500){addEntity(Ogre,rx,ry)};
+      if(rc > 500){addEntity(Skeleton,rx,ry)}
+      break;
+  }
+}
+// Terminal
+function terminal(s,c) {
+  ctxc.clearRect(0, 0, status.width, status.height);
+  ctxc.fillStyle=c;
+  ctxc.fillText(s,5,10)
+}
+//////////////// Graphics handling
+// drawing
+function graphics(brush, p1, p2, p3, texture, color, param) {
+  //handling basics graphics
+  let x1 = p1[0];
+  let x2 = p2[0];
+  let x3 = p3[0];
+  let y1 = p1[1];
+  let y2 = p2[1];
+  let y3 = p3[1];
+  switch (brush) {
+    case "pixel":
+      fillRect(x1, y1, PIXEL[0], PIXLE[1]);
+      break;
+    case "circle":
+      ctx.beginPath();
+      fillCircle(x1, y1, param[0], param[1], param[2]);
+      ctx.stroke();
+      break;
+    case "rectangle":
+      break;
+    case 'line':
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      break;
+    case "polygon":
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
+      break;
+    case "cut":
+      let imgData = ctx.getImageData(x1, y1, 50, 50);
+      ctx.putImageData(imgData, 10, 70);
+      break;
+    case "paste":
+      break;
+    case "peek":
+      let peek = param[1].getImageData(x1, y1, PIXEL[0], PIXEL[1]);
+      //console.log(peek)
+      for(e in peek){if(peek[e]<1){peek[e]++;console.log(peek[e])}}
+          let pR = 0;
+          let pG = 0;
+          let pB = 0;
+          let pA = 0;
+          let peekC = '';
+      switch (param[0]) {
+        case "average":
+          for (let i = 0; i < RESOLUTION*4; i += 4) {
+            pR += peek.data[i];
+            pG += peek.data[i + 1];
+            pB += peek.data[i + 2];
+            pA += peek.data[i + 3];
+            console.log(i)
+          }
+          pR = Math.ceil(pR / RESOLUTION);
+          pG = Math.ceil(pG / RESOLUTION);
+          pB = Math.ceil(pB / RESOLUTION);
+          pA = Math.ceil(pA / RESOLUTION);
+          peekC = "#"+pR.toString(16)+pG.toString(16)+pB.toString(16);
+          //console.log(peekC)
+          return peekC;
+          break;
+        case "raw":
+          for (let i = 0; i < RESOLUTION*4; i++) {
+            pR.push(peek.data[i]);
+            pG.push(peek.data[i + 1]);
+            pB.push(peek.data[i + 2]);
+            pA.push(peek.data[i + 3]);
+            console.log(pR[i])
+          }
+          //peekC[] = "#"+pR.toString(16)+pG.toString(16)+pB.toString(16);
+          //console.log(peekC)
+          return peekC;
+          break;
+      }
+      break;
+  }
+}
+ //screen resolution
+function screen(resolution, fps, sizex, sizey) {
+    switch (resolution) {
+      case 1:
+        RESOLUTION = Math.sqrt(resolution);
+        PIXEL = [RESOLUTION, RESOLUTION];
+        break;
+      case 4:
+        RESOLUTION = Math.sqrt(resolution);
+        PIXEL = [RESOLUTION, RESOLUTION];
+        break;
+      case 9:
+        RESOLUTION = Math.sqrt(resolution);
+        PIXEL = [RESOLUTION, RESOLUTION];
+        break;
+      case 16:
+        RESOLUTION = Math.sqrt(resolution);
+        PIXEL = [RESOLUTION, RESOLUTION];
+        break;
+    }
+    switch (fps) {
+      case 10:
+        break;
+      case 30:
+        break;
+      case 45:
+        break;
+      case 60:
+        break;
+    }
+  }
+// Pause handling
+function pause() {  
+  const px = (pausemenu.width/2)-150;
+  const py = (pausemenu.height/2)-140;
+  ctxp.clearRect(0,0,pausemenu.width,pausemenu.height)
+  ctxp.fillStyle= statsi
+  ctxp.fillRect(px,py,300,40)
+  ctxp.fillRect(px,py+60,300,40)
+  ctxp.fillRect(px,py+120,300,40)
+  ctxp.fillRect(px,py+180,300,40)
+  ctxp.font = fontInv;
+  ctxp.fillStyle = carbon;
+  ctxp.fillText('RESUME',px+110,py+27)
+  ctxp.fillText('OPTIONS',px+105,py+87)
+  ctxp.fillText('LOAD/SAVE',px+92,py+147)
+  ctxp.fillText('!!FACTORY RESET!!',px+44,py+208)
+  if(paused === 0){
+    pausemenu.style='z-index:1';
+    paused = 1;
+    clearInterval(TICK)
+    return
+  };
+  if(paused === 1){
+    pausemenu.style='z-index:-1';
+    paused = 0;
+    //  TICK is setInterval instead of requestAnimationFrame
+    TICK = setInterval(turn,Math.floor((1000/FPS)))
+    
+    return
+  };
+  if(paused === 2){
+    ctxp.fillStyle=statsi
+    ctxp.clearRect(px,py+60,300,180);
+    ctxp.fillRect(px,py,300,40)
+    ctxp.fillStyle = carbon;
+    ctxp.fillText('BACK',px+120,py+27)
+    ctxp.fillStyle=statsi
+    ctxp.fillRect(px,py+60,40,40);
+    ctxp.fillRect(px,py+120,40,40);
+    ctxp.fillRect(px,py+180,40,40);
+    ctxp.fillRect(px,py+240,40,40);
+    ctxp.fillStyle=blood;
+    if(gmpd === 1){
+      ctxp.fillRect(px+5,py+65,30,30);
+    }
+    if(graphs === 0){
+      ctxp.fillRect(px+5,py+125,30,30);
+    }
+    if(rndrooms === 1){
+      ctxp.fillRect(px+5,py+185,30,30);
+    }
+    ctxp.fillText('Accessabitlity pad visible',px + 40,py + 88);
+    ctxp.fillText('Ascii',px + 40,py + 148);
+    ctxp.fillText('Random rooms',px + 40,py + 208);
+    ctxp.fillText('UNDEFINED',px + 40,py + 268);
+  };
+  if(paused === 3){
+    ctxp.fillStyle=statsi
+    ctxp.clearRect(px,py+120,300,180);
+    ctxp.fillRect(px,py,300,40)
+    ctxp.fillStyle = carbon;
+    ctxp.fillText('BACK',px+120,py+27)
+    ctxp.fillStyle=statsi
+    ctxp.fillRect(px,py+120,40,40);
+    ctxp.fillRect(px+260,py+120,40,40);
+    ctxp.fillRect(px,py+180,40,40);
+    ctxp.fillRect(px+260,py+180,40,40);
+    ctxp.fillRect(px,py+240,40,40);
+    ctxp.fillRect(px+260,py+240,40,40);
+    ctxp.fillStyle=blood;
+    ctxp.fillText('Load| Slot 1 |Save',px + 40,py + 148);
+    ctxp.fillText('Load| Slot 2 |Save',px + 40,py + 208);
+    ctxp.fillText('Load| Slot 3 |Save',px + 40,py + 268);
+  };return
+}
+// Stats
+function stat() {
+  ctxs.clearRect(0,0, stats.width, stats.height);
+  ctxs.fillStyle=statsi
+  ctxs.fillText('Level: '+ LEVEL,5,10);
+}
+// Inventory screen
+function inv(a){
+  ctxi.fillStyle = invi;
+  for(let i = 0;i <= 405;i+= 45){
+    ctxi.fillRect(10 + i,15,35,35);}
+  for(let i = 0;i <= 455;i+= 45){
+    ctxi.fillRect(475 + i,15,35,35)
+  }
+  for(let e of player.inv.keys()){
+    ctxi.font = fontInv
+    ctxi.fillStyle = player.inv.get(e).mat;
+    ctxi.fillText(player.inv.get(e).char, player.inv.get(e).x+1, player.inv.get(e).y)
+    ctxi.strokeStyle = carbon;
+    ctxi.lineWidth = .3
+    ctxi.strokeText(player.inv.get(e).char, player.inv.get(e).x+1, player.inv.get(e).y)
+    if(e.hp > 0){
+      ctxi.font = fontSerif
+      ctxi.fillStyle = termi;
+      ctxi.fillText(e.hp, e.x+1, e.y + 22)
+    }
+  }
+    for(e of player.equip.keys()){
+    ctxi.font = fontInv
+    ctxi.fillStyle = player.equip.get(e).mat;
+    ctxi.fillText(player.equip.get(e).char, player.equip.get(e).x+1, player.equip.get(e).y)
+    ctxi.strokeStyle = carbon;
+    ctxi.lineWidth = .3
+    ctxi.strokeText(player.equip.get(e).char, player.equip.get(e).x+1, player.equip.get(e).y)
+    if(e.hp > 0){
+      ctxi.font = fontSerif
+      ctxi.fillStyle = termi;
+      ctxi.fillText(e.hp, e.x+1, e.y + 22)
+    }
+  }
+  ctxi.strokeStyle = blood
+  ctxi.lineWidth = 3
+  switch(active_slot){
+    case 1:ctxi.strokeRect(11,16,33,33)
+      break;
+    case 2:ctxi.strokeRect(56,16,33,33)
+      break;
+    case 3:ctxi.strokeRect(101,16,33,33)
+      break;
+    case 4:ctxi.strokeRect(146,16,33,33)
+      break;
+    case 5:ctxi.strokeRect(191,16,33,33)
+      break;
+    case 6:ctxi.strokeRect(236,16,33,33)
+      break;
+    case 7:ctxi.strokeRect(281,16,33,33)
+      break;
+    case 8:ctxi.strokeRect(326,16,33,33)
+      break;
+    case 9:ctxi.strokeRect(371,16,33,33)
+      break;
+    case 0:ctxi.strokeRect(416,16,33,33)
+      break;
+  }
+  if(chest_open === true){ctxi.fillStyle = wood_light;
+    for(let i = 0;i <= 405; i+=45){
+        ctxi.fillRect(10 + i, 65, 35,35)
+    }
+  }
+}
+// Rendering
+function render() {
+  ctx.clearRect(0, 0, view.width, view.height);
+  if(gmpd === 0){gamepad.style = 'z-index:-1'}
+  else if(gmpd === 1){gamepad.style = 'z-index:1'}
+
+  // Draw map
+  for (let vy = 0; vy <= viewport.h; vy++) {
+    for (let vx = 0; vx <= viewport.w; vx++) {
+      const wx = viewport.x + vx;
+      const wy = viewport.y + vy;
+
+      if (wx < 0 || wy < 0 || wx >= WORLD_W || wy >= WORLD_H) continue;
+
+      const ch = map[wy][wx];
+      switch(ch){
+        case Structural['space']:
+          ctx.fillStyle = floor;
+          break;
+        case Structural['wall']:
+          ctx.fillStyle = stone; 
+          break;
+        case Structural['door']:
+          if(graphs===0){ctx.fillStyle = wood_dark};
+          if(graphs===1){ctx.fillStyle = wood_light};
+          break;          
+        case Structural['doorway']:
+          ctx.fillStyle = wood_dark;
+          break;
+        case Structural['stairs']:
+          ctx.fillStyle = wood_light;
+          break;
+        case Effect['fog']:
+          ctx.fillStyle = fog;
+        break;
+      }
+      if(graphs === 0){ctx.fillText(
+        ch,
+        vx * TILE_W,
+        vy * TILE_H
+      );}
+      else if(graphs === 1){ctx.fillRect(
+        vx * TILE_W,
+        vy * TILE_H,
+        TILE_W, TILE_H)}
+    }
+}
+
+  // Draw entities
+  for (const e of entities) {
+    ctx.fillStyle = e.mat;
+    
+    if (
+      e.x >= viewport.x &&
+      e.y >= viewport.y &&
+      e.x < viewport.x + viewport.w &&
+      e.y < viewport.y + viewport.h
+    ) {
+      ctx.fillText(
+        e.race[0],
+        (e.x - viewport.x) * TILE_W,
+        (e.y - viewport.y) * TILE_H
+      );
+    }
+  }
+ //gamepad
+  ctxg.clearRect(0,0,gamepad.width,gamepad.width)
+  if(gpmp === 0){
+    ctxg.fillStyle = statsi;
+    ctxg.fillRect(180,0,20,40)//move pad button
+    ctxg.fillRect(180,110,20,40)//rndSpawn button
+    ctxg.fillRect(55,5,70,50)
+    ctxg.fillRect(55,95,70,50)
+    ctxg.fillRect(5,40,50,70)
+    ctxg.fillRect(125,40,50,70)
+    ctxg.fillStyle = stone;
+    ctxg.fillText('⇧',86,25)
+    ctxg.fillText('⇩',86,125)
+    ctxg.fillText('⇦',26,77)
+    ctxg.fillText('⇨',146,77) 
+  }
+  if(gpmp === 1){
+    ctxg.fillStyle = termi;
+    ctxg.fillRect(180,0,20,20)}
+  stat()
+  inv()
+}
+// Camera control
+function clampCamera() {
+  viewport.x = Math.max(0, Math.min(WORLD_W - viewport.w, viewport.x));
+  viewport.y = Math.max(0, Math.min(WORLD_H - viewport.h, viewport.y));
+}
+// Camera focus
+function centerOn(entity) {
+  viewport.x = entity.x - Math.floor(viewport.w / 2);
+  viewport.y = entity.y - Math.floor(viewport.h / 2);
+  clampCamera();
+}
+// Movement
+function tryMove(entity, dx, dy) {
+  const nx = entity.x + dx;
+  const ny = entity.y + dy;
+  //console.log((Math.abs(nx-player.x)),(Math.abs(ny-player.y)))
+  for(let e of entities){
+    if(e === entity)continue;
+    if(e.x === nx && e.y === ny){
+      console.log(entity.name + " touched "+ e.name)
+    }
+  }
+  switch(map[ny][nx]){
+    case Structural['doorway']:
+    case Structural['space']: entity.x = nx; entity.y = ny; break;
+    case Structural['wall']: return; break;
+    case Structural['door']: if(entity === player){door(dx,dy)}; break;
+    case Structural['stairs']: level(LEVEL+1); break;
+    default: console.log("Item blocks your path");
+  }
+
+
+  centerOn(player);
+  render();
+}
+//!!COMBAT!!//
+function combat(c){
+  //pull up combat canvas and animate
+}
+// DICE //
+// Chess //
+// Cards //
+// Turn based system
+function turn(e){
+  var activities = []
+
+  //check for combat
+  if(COMBAT.size > 1){
+    for(let i of COMBAT.keys()){
+      if(!i[0])continue
+      console.log('oh no! ' + i[0].name + ' fighting ' + i[1][1].name + '!\n Turn must wait.')
+    }
+    combat(COMBAT[1])
+  }
+  //determine if turn is initialized
+  else if(TURN_HIST.get(turn_c)){
+    //console.log('Turn '+turn_c+' is started with '+activities.length+' activities')
+    turn_c += 1
+  }
+  //determine if turn is done
+  else if(!TURN_HIST.get(turn_c)){
+    TURN_HIST.set(turn_c,activities.toString())
+    //console.log(turn_c,activities)
+  }
+  //pass turn to next
+  for(e of entities){
+    if(e === player)continue;
+    //console.log(e)
+    let rx=rndStairs(3)
+    let ry=rndStairs(3)
+    switch(rx){
+      case 0:
+        rx = 0
+        break;
+      case 1:
+        rx = -1
+        break;
+      case 2:
+        rx = 1
+        break;
+    }
+    switch(ry){
+      case 0:
+        ry = 0
+        break;
+      case 1:
+        ry = -1
+        break;
+      case 2:
+        ry = 1
+        break;
+    }
+    tryMove(e,rx,ry)
+  }
+  return;
+  
+}
+// Input
+//if(gmpd === 0){gamepad.style = 'z-depth:-1'}
+document.addEventListener('keydown', e => {
+  switch (e.key) {
+    case 'ArrowUp': tryMove(player, 0, -1); break;
+    case 'ArrowDown': tryMove(player, 0, 1); break;
+    case 'ArrowLeft': tryMove(player, -1, 0); break;
+    case 'ArrowRight': tryMove(player, 1, 0); break;
+    case '1': active_slot=1; inv(); break;
+    case '2': active_slot=2; inv(); break;
+    case '3': active_slot=3; inv(); break;
+    case '4': active_slot=4; inv(); break;
+    case '5': active_slot=5; inv(); break;
+    case '6': active_slot=6; inv(); break;
+    case '7': active_slot=7; inv(); break;
+    case '8': active_slot=8; inv(); break;
+    case '9': active_slot=9; inv(); break;
+    case '0': active_slot=0; inv(); break;
+    case 'e': inv('e'); break;
+    case 'Escape': pause(); break;
+  }
+});
+gamepad.addEventListener('click', e => {
+  const rect = gamepad.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  const y = e.clientY - rect.top
+  if (x > 185 && y < 45){
+  ctxg.fillStyle = termi;
+  if(gpmp === 0){
+    ctxg.fillStyle = termi
+  ctxg.fillRect(180,0,20,40)
+  gpmp = 1
+                return}
+  if(gpmp === 1){
+    ctxg.fillStyle = statsi
+    ctxg.fillRect(180,0,20,40);
+    gpmp = 0
+    return
+  }}
+  // rndSpawn button
+  if (x > 185 && y > 110) {
+    ctxg.fillStyle = termi;
+    ctxg.fillRect(180,110,20,40);
+    const rsm = frq(2,2);
+    const rx = rndStairs(2);
+    const ry = rndStairs(2);
+    switch(rsm){
+      case 1:
+        if(rx === 0 && ry === 0){spawn(Ogre,player.x - 1,player.y)}
+        if(rx === 0 && ry === 1){spawn(Ogre,player.x,player.y - 1)}
+        if(rx === 1 && ry === 0){spawn(Ogre,player.x + 1,player.y)}
+        if(rx === 1 && ry === 1){spawn(Ogre,player.x,player.y + 1)}
+        break;
+      case 2:
+        if(rx === 0 && ry === 0){spawn(Skeleton,player.x - 1,player.y)}
+        if(rx === 0 && ry === 1){spawn(Skeleton,player.x,player.y - 1)}
+        if(rx === 1 && ry === 0){spawn(Skeleton,player.x + 1,player.y)}
+        if(rx === 1 && ry === 1){spawn(Skeleton,player.x,player.y + 1)}
+        break;
+    }
+  }
+  // top button
+  if (x > 60 && x < 135 && y > 10 && y < 60) {
+      ctxg.fillStyle = termi;
+      ctxg.fillRect(55,5,70,50);
+      ctxg.fillStyle = stone;
+      ctxg.fillText('⇧',86,25);
+    if(gpmp === 0){tryMove(player, 0, -1);}
+    if(gpmp === 1){gamepad.style.top = (rect.top - 20) + 'px'}
+    }
+  //bottom button
+  if (x > 60 && x < 130 && y > 100 && y < 150) {
+      ctxg.fillStyle = termi;
+      ctxg.fillRect(55,95,70,50);
+      ctxg.fillStyle = stone;
+      ctxg.fillText('⇩',86,125);
+    if(gpmp === 0){tryMove(player, 0, +1);}
+    if(gpmp === 1){gamepad.style.top = (rect.top + 20) + 'px'}
+    }
+  //left button
+  if (x > 10 && x < 60 && y > 45 && y < 115) {
+      ctxg.fillStyle = termi;
+      ctxg.fillRect(5,40,50,70);
+      ctxg.fillStyle = stone;
+      ctxg.fillText('⇦',26,77);
+    if(gpmp === 0){tryMove(player, -1, 0);}
+    if(gpmp === 1){gamepad.style.left = (rect.left - 20) + 'px'}
+    }
+  //right button
+  if (x > 130 && x < 200 && y > 45 && y < 115) {
+      ctxg.fillStyle = termi;
+      ctxg.fillRect(125,40,50,70);
+      ctxg.fillStyle = stone;
+      ctxg.fillText('⇨',146,77);
+    if(gpmp === 0){tryMove(player, +1, 0);}
+    if(gpmp === 1){gamepad.style.left = (rect.left + 20) + 'px'}
+    }
+})  
+gamepad.addEventListener('mousemove', e => {
+    gamepad.style.top = e.clientY;
+    gamepad.style.left = e.clientX;
+})
+pausemenu.addEventListener('click', e => {
+  const x = e.clientX
+  const y = e.clientY
+  console.log(x,y)
+  const bx = (pausemenu.width/2)-145
+  const by = (pausemenu.height/2)-135
+  //paused resume
+  if(x > bx && y > by && x < (bx+300) && y < (by + 40)){
+    if(paused > 1){
+      paused = 0};
+    pause()
+  }
+  //paused options
+  if(x > bx && x < (bx+300) && y > (by+60)  && y < (by + 100)){
+    paused = 2;
+    pause();
+  }
+  //paused options choises
+  if(x > bx && x < (bx + 40) && paused === 2){
+    //choices ascii
+    if(y > (by+120) && y < (by+160) && paused === 2){
+      if(graphs === 1){graphs = 0;render();pause()}
+      else if(graphs === 0){graphs = 1;render();pause()}
+    }
+    //choices gamepad
+    else if(y > (by+60) && y < (by+100) && paused === 2){
+      if(gmpd === 1){gmpd = 0;render();pause()}
+      else if(gmpd === 0){gmpd = 1;render();pause()}
+    }
+    //coices rndrooms
+    else if(y > (by+ 180) && y < (by+220) && paused === 2){
+      if(rndrooms === 1){rndrooms = 0;render();pause()}
+      else if(rndrooms === 0){rndrooms = 1;render();pause()}
+    }
+  }
+  if(x > bx && y > (by+120) && x < (bx+300) && y < (by + 180) && paused === 1){
+    paused = 3;
+    pause()
+    //if(x > bx && x < (bx + 40) && y > )
+  }
+  if(x > bx && y > (by+200) && x < (bx+300) && y < (by + 220)){
+    //saveload()
+  }
+})
+inventory.addEventListener('click', e => {
+  const rect = inventory.getBoundingClientRect()
+  const x = e.clientX - rect.left - 5
+  const y = e.clientY - rect.top - 5
+  console.log(x,y)
+  if(x > 10 && x < 45 && y > 15 && y < 55 && active_slot !== 1){
+    active_slot = 1;
+    inv()
+    console.log(active_slot)
+  }
+  else if(x > 10 && x < 45 && y > 15 && y < 55 && active_slot === 1){
+    player.equips(player.inv.get(1).slot, 1)
+  }
+/*
+//ctxi.strokeRect(56,16,33,33)
+//ctxi.strokeRect(101,16,33,33)
+//ctxi.strokeRect(146,16,33,33)
+//ctxi.strokeRect(191,16,33,33)
+//ctxi.strokeRect(236,16,33,33)
+//ctxi.strokeRect(281,16,33,33)
+//ctxi.strokeRect(326,16,33,33)
+//ctxi.strokeRect(371,16,33,33)
+//ctxi.strokeRect(416,16,33,33)
+*/
+})
+//Do Game
+pause();
+init_map();
+addRoom(LEVEL, player.x,player.y, 11, 11,Right,1);
+centerOn(player);
+render();</script>
+  </body>
+</html>
