@@ -1,0 +1,115 @@
+<html>
+  <head></head>
+  <body>
+     
+   <canvas id='maps' width='960' height='600'></canvas>
+    <canvas id='set' width='320' height='582'></canvas>
+   
+      <select id='sets'>
+        <option value="structural">Structures</option>
+        <option value="tool">Tools</option>
+        <option value="weapon">Weapons</option>
+        <option value="resource">Resources</option>
+        <option value="effect">Effects</option>
+        <option value="book">Books</option>
+        <option value="lock">Locks</option>
+        <option value="key">Keys</option>
+        <option value="vessel">Vessels</option>
+        <option value="coin">Coins</option>
+        <option value="ring">Rings</option>
+        <option value="food">Foods</option>
+        <option value="clothing">Clothings</option>
+        <option value="seat">Seats</option>
+        <option value="bug">Bugs</option>
+        <option value="station">Stations</option>
+        <option value="lever">Levers</option>
+        <option value="mech">Mechanisms</option>
+        <option value="shield">Sheilds</option>
+        <option value="gem">Gems</option>
+        <option value="fruit">Fruits</option>
+        <option value="herb">Herbs</option>
+        <option value="mineral">Minerals</option>
+        <option value="element">Elements</option>
+        <option value="compound">Compounds</option>
+        <option value="potion">Potions</option>
+        <option value="dice">Dices</option>
+        <option value="chess">Chess</option>
+        <option value="tarot">Tarots</option>
+        <option value="skin">Skins</option>
+        <option value="animal">Animals</option>
+        <option value="vehicle">Vehicles</option>
+      </select>
+      <input type="text" id="fname" name="fname"></input>
+   
+      <button id='ce'>Create Entity</button>
+    <form action="/upload" method="post" enctype="text/plain">
+    <label for="file-upload">Choose a file to upload:</label>
+    <input type="file" id="file-upload" name="file-upload" accept=".json">
+    <pre id="fileContent"></pre>
+    
+  </form>
+    <button id='submit'>Upload File</button>
+    <button id='db'>download map</button>
+       <select id='slots'>
+         <option value='none'>None</option>
+         <option value='head'>Head</option>
+         <option value='neck'>Neck</option>
+         <option value='chest'>Chest</option>
+         <option value='torso'>Torso</option>
+         <option value='arms'>Arms</option>
+         <option value='legs'>Legs</option>
+         <option value='feet'>Feet</option>
+         <option value='hand_left'>Left Hand</option>
+         <option value='hand_right'>Right Hand</option>
+         <option value='finger_ring'>Ringfinger</option>
+         <option value='finger_power'>Pointerfinger</option>
+       </select>
+       <input id='prop' value='Properties'></input>
+       <select id='races'>
+        <option value="Human">Human</option>
+        <option value="Ogre">Ogre</option>
+        <option value="Skeleton">Skeleton</option>
+        <option value="Ooze">Ooze</option>
+        <option value="Jelly">Jelly</option>
+        <option value="Ghost">Ghost</option>
+        <option value="Sprite">Sprite</option>
+        <option value="Watcher">Watcher</option>
+        <option value="Crawler">Crawler</option>
+        <option value="Mungus">Mungus</option>
+        <option value="Grue">Grue</option>
+        <option value="Wug">Wug</option>
+        <option value="Imp">Imp</option>
+        <option value="Spood">Spood</option>
+        <option value="Animal">Animal</option>
+        <option value="Vehicle">Vehicle</option>
+        <option value="Item">Item</option>
+
+      </select>
+       <input type="text" id="name" name="name" value="Name"></input>
+       <label for="hp">HP:</label>
+       <input type='number' id='hp' name='hp' value='10'></input>
+  <label for='equips'>Equip:</label>     
+  <select id='equips'>
+  </select>
+  <label for='inventory'>Inventory:</label>
+  <select id="inventory">
+  </select>
+  <input id='mat' value='#888888'></input>
+  <ul id='el' for='equips'>
+    <li>&#60EQUIPMENT&#62</li>
+  </ul>
+  <ul id='il' for='inventory'>
+    <li>&#60INVENTORY&#62</li>
+  </ul>
+<button id='addE'>Add</button>
+<button id='clearE'>Clear</button>   
+<button id='addI'>Add</button>
+<button id='clearI'>Clear</button>   
+<button id='gen'>Generate Map</button>
+<button id="spawnSet">Set Spawn</button>
+<label id='playerpos'>x: , y: </label>
+<label id='spawner'>Spawn At:</label>
+<label id='spawnpos'>x: , y: </label>
+<script></script>
+  </body>  
+</html>
