@@ -1,0 +1,32 @@
+canvas {
+  position: fixed;
+  background: black;
+  border: 5px solid grey;
+}
+canvas[id=view] {
+  top: 10px;
+  left: 10px;
+  font-kerning: none;
+}
+canvas[id=stats] {
+  top: 10px;
+  left: 985px;
+}
+canvas[id=status] {
+  top: 625px;
+  left: 10px;
+}
+canvas[id=inventory] {
+  top: 740px;
+  left: 10px;
+}
+canvas[id=gamepad] {
+  top: 0px;
+  left: 0px;
+}
+canvas[id=pscreen] {
+  position: fixed;
+  top:0px;
+  left:0px;  
+  z-index:-1;
+}
