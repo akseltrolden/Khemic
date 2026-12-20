@@ -1,0 +1,156 @@
+canvas[id=maps]{
+  position:fixed;
+  border:5px solid grey;
+  background:black;
+}
+select[id=sets]{
+  position:fixed;
+  top:5px;
+  left:980px;
+}
+button{
+  position:fixed;
+  top:4px;
+  left:1080px;
+}
+input{
+  position:fixed;
+  top:4px;
+  left:1185px;
+}
+canvas[id=set]{
+  position:fixed;
+  top:26px;
+  left:980px;
+  border:5px solid grey;
+  background:black;
+}
+input[id=file-upload]{
+  position:fixed;
+  left:10px;
+  top:620px;
+}
+button[id=submit]{
+  position:fixed;
+  left:10px;
+  top:645px;
+}
+select[id=races]{
+  position:fixed;
+  top:620px;
+  left:180px;
+}
+input[id=name]{
+  position:fixed;
+  top:620px;
+  left:260px;
+}
+label[for=hp]{
+  position:fixed;
+  top:620px;
+  left:438px;
+}
+input[id=hp]{
+  position:fixed;
+  left:462px;
+  top:620px; 
+  width:38px;
+}
+label[for=equips]{
+  position:fixed;
+  left:98px;
+  top:643px; 
+}
+select[id=equips]{
+  position:fixed;
+  left:140px;
+  top:643px; 
+  width:114px;
+}
+label[for=inventory]{
+  position:fixed;
+  left:260px;
+  top:643px; 
+}
+select[id=inventory]{
+  position:fixed;
+  left:326px;
+  top:643px; 
+  width:110px;
+}
+input[id=mat]{
+  position:fixed;
+  left:510px;
+  top:620px;
+  width:55px;
+}
+ul[for=equips]{
+  position:fixed;
+  left:486px;
+  top:628px; 
+}
+ul[for=inventory]{
+  position:fixed;
+  left:686px;
+  top:628px; 
+}
+button[id=ce]{
+  position:fixed;
+  left:980px;
+  top:623px;
+}
+button[id=addE]{
+  position:fixed;
+  left:141px;
+  top:664px;  
+}
+button[id=clearE]{
+  position:fixed;
+  left:183px;
+  top:664px;
+}
+button[id=addI]{
+  position:fixed;
+  left:327px;
+  top:664px;  
+}
+button[id=clearI]{
+  position:fixed;
+  left:369px;
+  top:664px;
+}
+select[id=slots]{
+  position:fixed;
+  top:671px;
+  left:10px
+}
+input[id=prop]{
+  position:fixed;
+  top:693px;
+  left:10px
+}
+button[id=gen]{
+  position:fixed;
+  top:623px;
+  left:877px
+}
+button[id=spawnSet]{
+  position:fixed;
+  top:623px;
+  left:1077px
+}
+label[id=playerpos]{
+  position:fixed;
+  top:623px;
+  left:1177px
+}
+label[id=spawner]{
+  position:fixed;
+  top:643px;
+  left:1087px
+}
+label[id=spawnpos]{
+  position:fixed;
+  top:643px;
+  left:1177px
+}
