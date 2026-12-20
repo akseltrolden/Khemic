@@ -1,0 +1,22 @@
+<html>
+  <body>
+    <canvas id="view" width=960 height=600></canvas>
+    <canvas id="stats" width=305 height=600></canvas>
+    <canvas id="status" width=1280 height= 100></canvas>
+    <canvas id="inventory" width=1280 height=150></canvas>
+    <canvas id="gamepad" width=200 height=150></canvas>
+    <canvas id="pscreen" width=1290 height=900></canvas>
+    <canvas id="combat" width=320 height=200 hidden=true></canvas>
+    
+    <script type="text/plain" id="rooms"></script>
+    <script type="text/plain" id="animations">
+    slime:
+    </script>
+  <form action="/upload" method="post" enctype="text/plain">
+    <label for="file-upload">Choose a file to upload:</label>
+    <input type="file" id="file-upload" name="file-upload" accept=".txt">
+    <pre id="fileContent"></pre>  
+  </form>
+    <script id="main"></script>
+  </body>
+</html>
